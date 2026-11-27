@@ -1833,7 +1833,7 @@ section[id] {
   box-shadow: var(--shadow-2xl);
   display: flex;
   flex-direction: column;
-  z-index: 50;
+  z-index: 62;
   opacity: 0;
   transform: translateY(24px) scale(0.95);
   pointer-events: none;
