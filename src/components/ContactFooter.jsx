@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Phone, MessageCircle, Clock, Shield, CheckCircle, ArrowRight, Sparkles, MapPin } from 'lucide-react';
+import { Phone, MessageCircle, Clock, Shield, CheckCircle, ArrowRight, Sparkles } from 'lucide-react';
 import { useScrollReveal } from '../hooks/useScrollReveal';
 
 export function Contact() {
@@ -21,7 +21,7 @@ export function Contact() {
       <div className="wrap contact-grid">
         <div>
           <span className="sec-kicker">Doorstep Dispatch</span>
-          <h2 style={{ marginBottom: '24px' }}>Let's get it fixed today</h2>
+          <h2 style={{ marginBottom: '24px' }}>Let&apos;s get it fixed today</h2>
           <p style={{ color: 'var(--ink-soft)', marginBottom: '32px', lineHeight: 1.6 }}>
             Book in 30 seconds. A verified mistri in your neighbourhood will be assigned with all standard diagnostic equipment.
           </p>
@@ -182,7 +182,7 @@ export function Footer() {
               </div>
             </div>
             <p style={{ maxWidth: '32ch', fontSize: '0.92rem', lineHeight: 1.6 }}>
-              India's premier doorstep appliance and home electronics repair network. Certified technicians, transparent pricing, 6-month warranty on original spares.
+              India&apos;s premier doorstep appliance and home electronics repair network. Certified technicians, transparent pricing, 6-month warranty on original spares.
             </p>
           </div>
           <div>

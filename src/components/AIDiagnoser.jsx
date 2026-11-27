@@ -1,25 +1,77 @@
-import { useState } from 'react';
-import { Bot, Clock, AlertTriangle, Sparkles } from 'lucide-react';
-import { diagnose } from '../engine/diagnosisEngine';
+import { useState, useRef, useEffect } from 'react';
+import { Clock, AlertTriangle, Sparkles, ShoppingBag } from 'lucide-react';
+import { requestDiagnosis } from '../services/aiClient';
 import { useScrollReveal } from '../hooks/useScrollReveal';
+import { useBooking } from '../context/bookingStore';
+
+function parseEstimatedPrice(avgPrice, priceRange) {
+  const source = avgPrice || priceRange || '';
+  const match = source.replace(/,/g, '').match(/\d+/);
+  const parsed = match ? Number(match[0]) : 99;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 99;
+}
+
+function inferCategoryId(applianceName = '') {
+  const lower = applianceName.toLowerCase();
+  if (lower.includes('air conditioner') || lower.includes('ac')) return 'ac';
+  if (lower.includes('fridge') || lower.includes('refrigerator')) return 'fridge';
+  if (lower.includes('washing')) return 'wm';
+  if (lower.includes('ro') || lower.includes('purifier')) return 'ro';
+  if (lower.includes('geyser') || lower.includes('heater')) return 'geyser';
+  return 'electronics';
+}
 
 export default function AIDiagnoser() {
   const [input, setInput] = useState('');
   const [status, setStatus] = useState('idle'); // idle, thinking, complete
   const [result, setResult] = useState(null);
   const sectionRef = useScrollReveal();
+  const abortControllerRef = useRef(null);
+  const { addItem, setIsDrawerOpen } = useBooking();
 
-  const analyze = () => {
-    if (input.trim().length < 3) return;
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  const analyze = async () => {
+    const trimmed = input.trim();
+    if (trimmed.length < 3) return;
+
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setStatus('thinking');
     setResult(null);
 
-    // Brief processing delay for fluid AI feel
-    setTimeout(() => {
-      const diagResult = diagnose(input);
+    try {
+      const diagResult = await requestDiagnosis(trimmed, { signal: controller.signal });
+      if (controller.signal.aborted) return;
       setResult(diagResult);
-      setStatus('complete');
-    }, 750);
+      setStatus(diagResult ? 'complete' : 'idle');
+    } catch (err) {
+      if (err?.name === 'AbortError' || controller.signal.aborted) return;
+      setStatus('idle');
+    }
+  };
+
+  const handleBookDiagnosis = () => {
+    if (!result) return;
+    const estimatedPrice = parseEstimatedPrice(result.avgPrice, result.priceRange);
+    const slug = result.pill.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32);
+
+    addItem({
+      id: `ai-${slug}`,
+      categoryId: inferCategoryId(result.applianceName || result.pill),
+      title: `AI Triage: ${result.pill}`,
+      price: estimatedPrice,
+      mrp: estimatedPrice,
+      duration: result.timeEstimate || '1–2 hours',
+      summary: result.description,
+    });
+    setIsDrawerOpen(true);
   };
 
   const handleKeyDown = (e) => {
@@ -42,10 +94,10 @@ export default function AIDiagnoser() {
         <div className="sec-head">
           <div>
             <span className="sec-kicker">Neural Diagnostics</span>
-            <h2>Instant AI Symptom Check & Estimate</h2>
+            <h2>Unsure what broke? Ask FixMistri AI</h2>
           </div>
           <p>
-            Describe your appliance issue in plain Hindi, Hinglish, or English. Our diagnosis engine calculates probable causes, upfront costs, and technician arrival times.
+            Describe symptoms in Hindi, Hinglish, or English. Get probable causes, upfront INR estimates, and add the recommended visit directly to your booking bag.
           </p>
         </div>
 
@@ -84,7 +136,7 @@ export default function AIDiagnoser() {
                 onClick={() => setInput('AC not cooling and compressor turns off after 5 mins')}
                 style={{ background: 'none', border: 'none', color: 'var(--accent-primary)', textDecoration: 'underline', padding: 0, font: 'inherit', cursor: 'pointer' }}
               >
-                "AC not cooling"
+                &quot;AC not cooling&quot;
               </button>
               {', '}
               <button
@@ -92,7 +144,7 @@ export default function AIDiagnoser() {
                 onClick={() => setInput('Refrigerator freezer freezing but lower fridge warm')}
                 style={{ background: 'none', border: 'none', color: 'var(--accent-primary)', textDecoration: 'underline', padding: 0, font: 'inherit', cursor: 'pointer' }}
               >
-                "Fridge warm"
+                &quot;Fridge warm&quot;
               </button>
               {', '}
               <button
@@ -100,7 +152,7 @@ export default function AIDiagnoser() {
                 onClick={() => setInput('RO water purifier slow flow and beep alarm')}
                 style={{ background: 'none', border: 'none', color: 'var(--accent-primary)', textDecoration: 'underline', padding: 0, font: 'inherit', cursor: 'pointer' }}
               >
-                "RO slow flow"
+                &quot;RO slow flow&quot;
               </button>
             </p>
           </div>
@@ -124,16 +176,22 @@ export default function AIDiagnoser() {
 
             {status === 'complete' && result && (
               <div className="ai-result-content">
-                <span
-                  className="ai-diagnosis-pill"
-                  style={{
-                    background: result.urgency ? `${urgencyColors[result.urgency]}22` : 'var(--green-bg)',
-                    color: result.urgency ? urgencyColors[result.urgency] : 'var(--green)',
-                    borderColor: result.urgency ? urgencyColors[result.urgency] : 'var(--green)',
-                  }}
-                >
-                  {result.pill}
-                </span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                  <span
+                    className="ai-diagnosis-pill"
+                    style={{
+                      marginBottom: 0,
+                      background: result.urgency ? `${urgencyColors[result.urgency]}22` : 'var(--green-bg)',
+                      color: result.urgency ? urgencyColors[result.urgency] : 'var(--green)',
+                      borderColor: result.urgency ? urgencyColors[result.urgency] : 'var(--green)',
+                    }}
+                  >
+                    {result.pill}
+                  </span>
+                  <span style={{ fontFamily: 'IBM Plex Mono', fontSize: '0.72rem', color: 'var(--ink-soft)' }}>
+                    {result.isFallback ? 'Offline Engine' : `AI · ${result.model || 'gpt-6.2-astra'}`}
+                  </span>
+                </div>
 
                 {result.avgPrice && (
                   <div className="price-out">
@@ -157,9 +215,19 @@ export default function AIDiagnoser() {
                   </div>
                 )}
 
-                <div className="cta-row" style={{ marginTop: '24px' }}>
-                  <a href="#contact" className="btn btn-solid" style={{ padding: '12px 24px', fontSize: '0.92rem' }}>
-                    Book technician for this fix →
+                <div className="cta-row" style={{ marginTop: '24px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                  {result.status !== 'no_appliance' && (
+                    <button
+                      type="button"
+                      className="btn btn-solid"
+                      style={{ padding: '12px 20px', fontSize: '0.92rem' }}
+                      onClick={handleBookDiagnosis}
+                    >
+                      <ShoppingBag size={16} /> Add Fix &amp; Pick Slot
+                    </button>
+                  )}
+                  <a href="#contact" className="btn" style={{ padding: '12px 18px', fontSize: '0.9rem' }}>
+                    Request Callback
                   </a>
                 </div>
               </div>

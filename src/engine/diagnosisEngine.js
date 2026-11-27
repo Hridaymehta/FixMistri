@@ -479,8 +479,22 @@ export function diagnose(userText) {
 export function getChatResponse(userText, conversationHistory = []) {
   const lower = userText.toLowerCase();
 
-  // Try diagnosis first
-  const diagResult = diagnose(userText);
+  // Try diagnosis directly, or enrich with prior appliance context from history if needed
+  let diagResult = diagnose(userText);
+  if (diagResult && diagResult.status === 'no_appliance' && Array.isArray(conversationHistory)) {
+    const priorAppliance = [...conversationHistory]
+      .reverse()
+      .filter((msg) => msg && msg.sender === 'user' && typeof msg.text === 'string' && msg.text !== userText)
+      .map((msg) => detectAppliance(msg.text))
+      .find(Boolean);
+
+    if (priorAppliance) {
+      const applianceKeyword = DIAGNOSIS_DB[priorAppliance]?.keywords?.[0];
+      if (applianceKeyword) {
+        diagResult = diagnose(`${applianceKeyword} ${userText}`);
+      }
+    }
+  }
 
   // Greeting
   if (lower.match(/^(hi|hello|hey|namaste|hii+)\b/)) {
